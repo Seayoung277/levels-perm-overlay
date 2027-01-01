@@ -28,7 +28,13 @@ ALIAS_MAP: dict[str, str] = {
     "amazon com services": "amazon",
     "amazon web services": "amazon",
     "amazon development center us": "amazon",
+    # normalize_employer() strips trailing "us"/"inc"/..., so also list stripped forms.
+    "amazon development center": "amazon",
+    "amazon dev center": "amazon",
+    "amazon data services": "amazon",
+    "amazon advertising": "amazon",
     "amazon com": "amazon",
+    "google public sector": "google",
     "google": "google",
     "meta platforms": "meta",
     "facebook": "meta",
@@ -44,6 +50,19 @@ ALIAS_MAP: dict[str, str] = {
 DISPLAY_NAMES: dict[str, str] = {
     "amazon": "Amazon", "google": "Google", "meta": "Meta",
     "microsoft": "Microsoft", "salesforce": "Salesforce", "apple": "Apple",
+    "goldman-sachs": "Goldman Sachs", "morgan-stanley": "Morgan Stanley", "jpmorgan-chase": "JPMorgan Chase",
+    "deloitte": "Deloitte", "ey": "EY", "pwc": "PwC", "kpmg": "KPMG", "oracle": "Oracle", "uber": "Uber",
+    "tiktok": "TikTok", "bytedance": "ByteDance", "walmart": "Walmart", "cisco": "Cisco",
+    "fidelity-investments": "Fidelity Investments", "citi": "Citi", "mckinsey": "McKinsey & Company",
+    "us-bank": "U.S. Bank", "att": "AT&T", "charles-schwab": "Charles Schwab",
+    "boston-consulting-group": "Boston Consulting Group", "wells-fargo": "Wells Fargo", "cvs-health": "CVS Health",
+    "cgi": "CGI", "capgemini": "Capgemini", "bank-of-america": "Bank of America", "geico": "GEICO",
+    "paypal": "PayPal", "nokia": "Nokia", "nike": "Nike", "lucid-motors": "Lucid Motors",
+    "micron-technology": "Micron Technology", "qualcomm": "Qualcomm", "intel": "Intel", "nvidia": "NVIDIA",
+    "tesla": "Tesla", "linkedin": "LinkedIn", "doordash": "DoorDash", "servicenow": "ServiceNow",
+    "databricks": "Databricks", "palo-alto-networks": "Palo Alto Networks", "ibm": "IBM", "adobe": "Adobe",
+    "intuit": "Intuit", "ebay": "eBay", "synopsys": "Synopsys", "cummins": "Cummins",
+    "accenture": "Accenture", "bloomberg": "Bloomberg", "asml": "ASML", "globallogic": "GlobalLogic",
 }
 
 LEGAL_SUFFIXES = (
@@ -88,6 +107,8 @@ def normalize_employer(name: str) -> str:
     s = s.replace("&", " and ")
     s = re.sub(r"[^a-z0-9 ]+", " ", s)  # drop punctuation (., ,, -, etc.)
     s = re.sub(r"\s+", " ", s).strip()
+    # Re-join dotted abbreviations split by punctuation removal: "u s" -> "us", "l l c" -> "llc".
+    s = re.sub(r"\b(?:[a-z] )+[a-z]\b", lambda m: m.group(0).replace(" ", ""), s)
     s = re.sub(r"^the ", "", s)
     prev = None
     while prev != s:  # strip stacked suffixes, e.g. "foo inc llc"
@@ -96,9 +117,38 @@ def normalize_employer(name: str) -> str:
     return s
 
 
+# Prefix aliases: any normalized employer starting with the key (at a word boundary)
+# maps to the levels.fyi slug. Only for distinctive names ("apple" would catch "apple moving").
+PREFIX_ALIASES: list[tuple[str, str]] = [
+    ("amazon", "amazon"), ("goldman sachs", "goldman-sachs"), ("morgan stanley", "morgan-stanley"),
+    ("jpmorgan chase", "jpmorgan-chase"), ("deloitte", "deloitte"), ("ernst and young", "ey"),
+    ("pricewaterhousecoopers", "pwc"), ("kpmg", "kpmg"), ("oracle", "oracle"),
+    ("uber technologies", "uber"), ("uber freight", "uber"), ("tiktok", "tiktok"), ("bytedance", "bytedance"),
+    ("wal mart", "walmart"), ("walmart", "walmart"), ("cisco systems", "cisco"),
+    ("fmr", "fidelity-investments"), ("fidelity", "fidelity-investments"), ("citibank", "citi"), ("citigroup", "citi"),
+    ("mckinsey and company", "mckinsey"), ("us bank national association", "us-bank"),
+    ("at and t", "att"), ("charles schwab", "charles-schwab"), ("boston consulting group", "boston-consulting-group"),
+    ("comcast", "comcast"), ("wells fargo", "wells-fargo"), ("cvs pharmacy", "cvs-health"),
+    ("cvs rx services", "cvs-health"), ("caremark", "cvs-health"), ("aetna", "cvs-health"),
+    ("cgi technologies", "cgi"), ("capgemini", "capgemini"), ("bank of america", "bank-of-america"),
+    ("government employees insurance company", "geico"), ("geico", "geico"), ("paypal", "paypal"),
+    ("nokia", "nokia"), ("nike", "nike"), ("lucid group", "lucid-motors"), ("lucid usa", "lucid-motors"),
+    ("micron", "micron-technology"), ("qualcomm", "qualcomm"), ("intel corporation", "intel"),
+    ("nvidia", "nvidia"), ("tesla", "tesla"), ("linkedin", "linkedin"), ("doordash", "doordash"),
+    ("servicenow", "servicenow"), ("databricks", "databricks"), ("palo alto networks", "palo-alto-networks"),
+    ("ibm", "ibm"), ("international business machines", "ibm"), ("google", "google"), ("meta platforms", "meta"),
+    ("microsoft", "microsoft"), ("salesforce", "salesforce"), ("adobe", "adobe"), ("intuit", "intuit"),
+    ("ebay", "ebay"), ("synopsys", "synopsys"), ("cummins", "cummins"), ("accenture", "accenture"),
+    ("bloomberg", "bloomberg"), ("asml", "asml"), ("globallogic", "globallogic"),
+]
+
+
 def to_slug(normalized: str) -> str:
     if normalized in ALIAS_MAP:
         return ALIAS_MAP[normalized]
+    for prefix, slug in PREFIX_ALIASES:
+        if normalized == prefix or normalized.startswith(prefix + " "):
+            return slug
     return re.sub(r"[^a-z0-9]+", "-", normalized).strip("-")
 
 
@@ -139,7 +189,10 @@ def read_file(path: Path) -> pd.DataFrame:
     emp, st, ws = pick_col(df, "employer"), pick_col(df, "status"), pick_col(df, "state", required=False)
     out = pd.DataFrame({
         "employer_raw": df[emp].fillna("").str.strip(),
-        "status": df[st].fillna("").str.strip().str.lower().map(STATUS_MAP),
+        # DOL writes "Certified - Expired"; collapse spacing around hyphens/whitespace first.
+        "status": df[st].fillna("").str.strip().str.lower()
+                  .str.replace(r"\s*-\s*", "-", regex=True).str.replace(r"\s+", " ", regex=True)
+                  .map(STATUS_MAP),
         "state": df[ws].map(normalize_state) if ws else None,
     })
     out = out[out["status"].notna() & (out["employer_raw"] != "")]
