@@ -80,6 +80,7 @@
 
   function removeAll() {
     document.querySelectorAll(`[${HOST_ATTR}]`).forEach((el) => el.remove());
+    document.querySelectorAll("[data-perm-overlay-popover]").forEach((el) => el.remove());
   }
 
   // ---------- rendering ----------
@@ -101,10 +102,9 @@
     .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
     .good .dot { background: #16a34a; } .warn .dot { background: #f59e0b; }
     .bad .dot { background: #dc2626; }  .none .dot { background: #9ca3af; }
-    .card { position: absolute; top: calc(100% + 8px); left: 0; z-index: 2147483647; width: 320px;
+    .card { position: fixed; z-index: 2147483647; width: 320px; max-height: calc(100vh - 24px); overflow: auto;
       background: var(--bg); color: var(--fg); border: 1px solid var(--border); border-radius: 12px;
       box-shadow: var(--shadow); padding: 14px; font-weight: 400; font-size: 12px; line-height: 1.4; }
-    .floating .card { top: auto; bottom: calc(100% + 8px); left: auto; right: 0; }
     .card[hidden] { display: none; }
     h3 { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
     .sub { color: var(--muted); margin-bottom: 10px; }
@@ -184,23 +184,55 @@
         <button class="pill" type="button" aria-expanded="false" aria-haspopup="dialog">
           <span class="dot"></span><span>${esc(pillLabel(company))}</span>
         </button>
-        <div class="card" role="dialog" aria-label="PERM details" hidden>${cardHtml(company, meta, slug)}</div>
       </span>`;
 
+    // The popover lives in its own host on <body> so no page stacking context
+    // (e.g. the content card below the header) can cover it.
+    const popHost = document.createElement('span');
+    popHost.setAttribute('data-perm-overlay-popover', '');
+    popHost.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647;';
+    const popRoot = popHost.attachShadow({ mode: 'open' });
+    popRoot.innerHTML = `<style>${STYLES}</style>
+      <div class="wrap ${t}"><div class="card" role="dialog" aria-label="PERM details" hidden>${cardHtml(company, meta, slug)}</div></div>`;
+    document.body.appendChild(popHost);
+
     const pill = root.querySelector('.pill');
-    const card = root.querySelector('.card');
-    const setOpen = (open) => { card.hidden = !open; pill.setAttribute('aria-expanded', String(open)); };
+    const card = popRoot.querySelector('.card');
+    const place = () => {
+      if (card.hidden) return;
+      const r = pill.getBoundingClientRect();
+      const cw = card.offsetWidth, ch = card.offsetHeight;
+      const vw = window.innerWidth, vh = window.innerHeight;
+      let left = floating ? r.right - cw : r.left;
+      left = Math.max(8, Math.min(left, vw - cw - 8));
+      let top = r.bottom + 8;
+      if (floating || (top + ch > vh - 8 && r.top - ch - 8 >= 8)) top = r.top - ch - 8;
+      top = Math.max(8, top);
+      card.style.left = left + 'px';
+      card.style.top = top + 'px';
+    };
+    const setOpen = (open) => {
+      card.hidden = !open;
+      pill.setAttribute('aria-expanded', String(open));
+      place();
+    };
 
     pill.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setOpen(card.hidden); });
     // Block clicks inside the widget from bubbling into levels.fyi handlers (e.g. heading links).
     host.addEventListener('click', (e) => e.stopPropagation());
-    const onDocClick = (e) => { if (!e.composedPath().includes(host)) setOpen(false); };
+    popHost.addEventListener('click', (e) => e.stopPropagation());
+    const onDocClick = (e) => { const p = e.composedPath(); if (!p.includes(host) && !p.includes(popHost)) setOpen(false); };
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
     const onKey = (e) => { if (e.key === 'Escape' && !card.hidden) { setOpen(false); pill.focus(); } };
     document.addEventListener('click', onDocClick, true);
     document.addEventListener('keydown', onKey, true);
     host._permCleanup = () => {
       document.removeEventListener('click', onDocClick, true);
       document.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('scroll', place, true);
+      window.removeEventListener('resize', place);
+      popHost.remove();
     };
     return host;
   }
@@ -229,14 +261,11 @@
       if (heading.tagName === 'H1') {
         heading.appendChild(widget);
       } else {
-        // Place to the right of the name inside its container.
-        const parent = heading.parentElement;
-        if (parent) {
-          parent.style.display = 'flex';
-          parent.style.alignItems = 'center';
-          parent.style.flexWrap = 'wrap';
-        }
-        heading.insertAdjacentElement('afterend', widget);
+        // Put the pill inside the name element, on the same line, vertically centered.
+        heading.style.display = 'flex';
+        heading.style.alignItems = 'center';
+        heading.style.flexWrap = 'nowrap';
+        heading.appendChild(widget);
       }
     }
     else document.body.appendChild(widget);
