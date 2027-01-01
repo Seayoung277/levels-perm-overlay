@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>PERM Overlay</title>
+  <style>
+    body { width: 300px; margin: 0; padding: 14px; font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #1f2937; background: #fff; }
+    @media (prefers-color-scheme: dark) { body { color: #e5e7eb; background: #1f2430; } input { background: #111827; color: #e5e7eb; border-color: #374151; } }
+    h1 { font-size: 15px; margin: 0 0 4px; }
+    .muted { color: #6b7280; font-size: 12px; }
+    .row { display: flex; align-items: center; justify-content: space-between; margin: 12px 0; }
+    label.sec { display: block; font-weight: 600; margin: 14px 0 4px; }
+    input[type=text] { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #d1d5db; border-radius: 6px; font: inherit; margin-bottom: 6px; }
+    button { font: inherit; padding: 5px 10px; border-radius: 6px; border: 1px solid #d1d5db; background: #f3f4f6; cursor: pointer; }
+    #results { list-style: none; padding: 0; margin: 4px 0; max-height: 140px; overflow: auto; }
+    #results li { padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+    #results li:hover, #results li.sel { background: rgba(59,130,246,.15); }
+    #aliases { padding-left: 16px; margin: 4px 0; }
+    #status { min-height: 16px; }
+  </style>
+</head>
+<body>
+  <h1>Levels.fyi PERM Overlay</h1>
+  <div class="muted" id="asof">Loading…</div>
+
+  <div class="row">
+    <span>Show overlay</span>
+    <input type="checkbox" id="enabled">
+  </div>
+
+  <label class="sec" for="from">Alias override</label>
+  <div class="muted">Map a levels.fyi slug to a company in the dataset.</div>
+  <input type="text" id="from" placeholder="levels.fyi slug (e.g. aws)">
+  <input type="text" id="query" placeholder="Search dataset (name or legal entity)">
+  <ul id="results"></ul>
+  <button id="save">Save alias</button>
+  <div class="muted" id="status"></div>
+
+  <label class="sec">Current aliases</label>
+  <ul id="aliases"></ul>
+
+  <script src="popup.js"></script>
+</body>
+</html>

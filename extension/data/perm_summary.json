@@ -1,0 +1,255 @@
+{
+  "_meta": {
+    "source": "DOL OFLC PERM Disclosure Data",
+    "data_as_of": "FY2026 Q4 (through Sep 30, 2026)",
+    "note": "SAMPLE DATA for demo purposes \u2014 regenerate with scripts/build_perm_data.py"
+  },
+  "companies": {
+    "amazon": {
+      "display_name": "Amazon",
+      "legal_entities": [
+        "AMAZON.COM SERVICES LLC",
+        "AMAZON WEB SERVICES, INC.",
+        "AMAZON DEVELOPMENT CENTER U.S., INC."
+      ],
+      "latest_fy": "FY2026",
+      "stats": {
+        "certified": 4820,
+        "certified_expired": 120,
+        "denied": 95,
+        "withdrawn": 210
+      },
+      "approval_rate": 0.942,
+      "trend": [
+        {
+          "fy": "FY2024",
+          "certified": 4100,
+          "denied": 110,
+          "withdrawn": 180
+        },
+        {
+          "fy": "FY2025",
+          "certified": 4550,
+          "denied": 105,
+          "withdrawn": 195
+        },
+        {
+          "fy": "FY2026",
+          "certified": 4940,
+          "denied": 95,
+          "withdrawn": 210
+        }
+      ],
+      "top_states": [
+        "WA",
+        "CA",
+        "VA",
+        "NY"
+      ]
+    },
+    "google": {
+      "display_name": "Google",
+      "legal_entities": [
+        "GOOGLE LLC"
+      ],
+      "latest_fy": "FY2026",
+      "stats": {
+        "certified": 3610,
+        "certified_expired": 85,
+        "denied": 40,
+        "withdrawn": 130
+      },
+      "approval_rate": 0.956,
+      "trend": [
+        {
+          "fy": "FY2024",
+          "certified": 3350,
+          "denied": 52,
+          "withdrawn": 120
+        },
+        {
+          "fy": "FY2025",
+          "certified": 3480,
+          "denied": 45,
+          "withdrawn": 125
+        },
+        {
+          "fy": "FY2026",
+          "certified": 3695,
+          "denied": 40,
+          "withdrawn": 130
+        }
+      ],
+      "top_states": [
+        "CA",
+        "NY",
+        "WA",
+        "TX"
+      ]
+    },
+    "meta": {
+      "display_name": "Meta",
+      "legal_entities": [
+        "META PLATFORMS, INC.",
+        "META PLATFORMS TECHNOLOGIES, LLC"
+      ],
+      "latest_fy": "FY2026",
+      "stats": {
+        "certified": 2140,
+        "certified_expired": 60,
+        "denied": 38,
+        "withdrawn": 95
+      },
+      "approval_rate": 0.943,
+      "trend": [
+        {
+          "fy": "FY2024",
+          "certified": 2480,
+          "denied": 41,
+          "withdrawn": 140
+        },
+        {
+          "fy": "FY2025",
+          "certified": 1920,
+          "denied": 35,
+          "withdrawn": 88
+        },
+        {
+          "fy": "FY2026",
+          "certified": 2200,
+          "denied": 38,
+          "withdrawn": 95
+        }
+      ],
+      "top_states": [
+        "CA",
+        "WA",
+        "NY",
+        "TX"
+      ]
+    },
+    "microsoft": {
+      "display_name": "Microsoft",
+      "legal_entities": [
+        "MICROSOFT CORPORATION"
+      ],
+      "latest_fy": "FY2026",
+      "stats": {
+        "certified": 3980,
+        "certified_expired": 110,
+        "denied": 52,
+        "withdrawn": 160
+      },
+      "approval_rate": 0.951,
+      "trend": [
+        {
+          "fy": "FY2024",
+          "certified": 3620,
+          "denied": 60,
+          "withdrawn": 150
+        },
+        {
+          "fy": "FY2025",
+          "certified": 3810,
+          "denied": 55,
+          "withdrawn": 155
+        },
+        {
+          "fy": "FY2026",
+          "certified": 4090,
+          "denied": 52,
+          "withdrawn": 160
+        }
+      ],
+      "top_states": [
+        "WA",
+        "CA",
+        "NC",
+        "TX"
+      ]
+    },
+    "salesforce": {
+      "display_name": "Salesforce",
+      "legal_entities": [
+        "SALESFORCE, INC.",
+        "TABLEAU SOFTWARE, LLC",
+        "SLACK TECHNOLOGIES, LLC",
+        "MULESOFT, LLC"
+      ],
+      "latest_fy": "FY2026",
+      "stats": {
+        "certified": 1210,
+        "certified_expired": 30,
+        "denied": 22,
+        "withdrawn": 70
+      },
+      "approval_rate": 0.931,
+      "trend": [
+        {
+          "fy": "FY2024",
+          "certified": 1050,
+          "denied": 25,
+          "withdrawn": 60
+        },
+        {
+          "fy": "FY2025",
+          "certified": 1130,
+          "denied": 24,
+          "withdrawn": 66
+        },
+        {
+          "fy": "FY2026",
+          "certified": 1240,
+          "denied": 22,
+          "withdrawn": 70
+        }
+      ],
+      "top_states": [
+        "CA",
+        "WA",
+        "NY",
+        "IL"
+      ]
+    },
+    "apple": {
+      "display_name": "Apple",
+      "legal_entities": [
+        "APPLE INC."
+      ],
+      "latest_fy": "FY2026",
+      "stats": {
+        "certified": 2560,
+        "certified_expired": 70,
+        "denied": 28,
+        "withdrawn": 85
+      },
+      "approval_rate": 0.959,
+      "trend": [
+        {
+          "fy": "FY2024",
+          "certified": 2300,
+          "denied": 30,
+          "withdrawn": 80
+        },
+        {
+          "fy": "FY2025",
+          "certified": 2440,
+          "denied": 29,
+          "withdrawn": 82
+        },
+        {
+          "fy": "FY2026",
+          "certified": 2630,
+          "denied": 28,
+          "withdrawn": 85
+        }
+      ],
+      "top_states": [
+        "CA",
+        "TX",
+        "WA",
+        "MA"
+      ]
+    }
+  }
+}

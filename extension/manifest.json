@@ -1,0 +1,21 @@
+{
+  "manifest_version": 3,
+  "name": "Levels.fyi PERM Overlay",
+  "version": "1.0.0",
+  "description": "Shows DOL OFLC PERM labor certification stats next to company titles on levels.fyi. Reads only the URL slug.",
+  "permissions": ["storage"],
+  "host_permissions": ["https://www.levels.fyi/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.levels.fyi/*"],
+      "js": ["content.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "PERM Overlay",
+    "default_popup": "popup/popup.html"
+  },
+  "web_accessible_resources": []
+}
