@@ -1,8 +1,8 @@
 # Levels.fyi PERM Overlay
 
-A Manifest V3 Chrome extension that shows a company's U.S. DOL OFLC **PERM labor certification** stats in a small badge next to the company title on `levels.fyi/companies/<slug>` pages.
+A Manifest V3 Chrome extension that shows a company's U.S. DOL OFLC **PERM labor certification** stats in a small badge next to the company title on `levels.fyi/companies/<slug>` pages, and a compact badge after every company name on leaderboard pages (`levels.fyi/leaderboard/...`).
 
-**Privacy / scope:** the content script reads only `location.pathname` to get the company slug. It does not read, scrape, store, or send any Levels.fyi compensation data. All PERM data comes from the JSON file bundled with the extension. It makes no network requests.
+**Privacy / scope:** the content script reads only `location.pathname` to get the company slug. On leaderboards it reads only the slug from each company link's `href` (`/company/<slug>/...`). It does not read, scrape, store, or send any Levels.fyi compensation data. All PERM data comes from the JSON file bundled with the extension. It makes no network requests.
 
 ## Layout
 
@@ -49,7 +49,8 @@ A high approval rate can be misleading: a company can keep it high simply by fil
 4. **Non-company routes:** on `/` or `/leaderboard`, no badge appears.
 5. **Unknown company:** on something like `/companies/some-startup`, a gray `PERM: no data` pill appears.
 6. **Fallback:** if no matching `<h1>` shows up within about 4s, the pill floats in the bottom-right corner instead.
-7. **Popup:** the toggle hides or shows the badge on open tabs right away. To test an alias, enter slug `aws`, search "amazon", pick it, and save. `/companies/aws` then shows Amazon's data.
+7. **Leaderboard:** open `/leaderboard/Software-Engineer/Entry-Level-Engineer/country/United-States/`. Every company name gets a compact status badge. Clicking a badge opens its card without following the link, and only one card is open at a time. Changing filters updates the badges.
+8. **Popup:** the toggle hides or shows the badge on open tabs right away. To test an alias, enter slug `aws`, search "amazon", pick it, and save. `/companies/aws` then shows Amazon's data.
 8. **Isolation:** in DevTools, the badge lives under a `#shadow-root (open)`, so page styles don't affect it.
 9. **MV3 lifecycle:** in `chrome://extensions`, click the service worker's "Inspect" link and stop it, then reload a company page. The badge still loads because the worker restarts and reloads the JSON.
 

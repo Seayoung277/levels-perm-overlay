@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Levels.fyi PERM Overlay",
-  "version": "1.0.0",
-  "description": "Shows DOL OFLC PERM labor certification stats next to company titles on levels.fyi. Reads only the URL slug.",
+  "version": "1.1.0",
+  "description": "Shows DOL OFLC PERM labor certification stats next to company names on levels.fyi company and leaderboard pages. Reads only company slugs from URLs/links.",
   "permissions": ["storage"],
   "host_permissions": ["https://www.levels.fyi/*"],
   "background": { "service_worker": "background.js" },

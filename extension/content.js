@@ -184,6 +184,11 @@
     return a.status === 'low' ? `SWE PERM: ${st.short}` : `SWE PERM: ${st.short} · ${fmt(a.recent_12m)}/yr`;
   }
 
+  function compactLabel(company) {
+    const st = (company && company.activity && STATUS[company.activity.status]) || STATUS.low;
+    return company ? st.short : 'No data';
+  }
+
   function cardHtml(company, meta, slug) {
     const source = `Source: ${esc(meta.source || 'DOL OFLC PERM Disclosure Data')} · ${esc(meta.data_as_of || '')}`;
     const disclaimer = 'Disclosure data lags real-time filings and may not reflect all entities. Not legal advice.';
@@ -239,37 +244,42 @@
       <div class="foot">${source}<br>${disclaimer}</div>`;
   }
 
-  function buildWidget(slug, company, meta, floating) {
+  function buildWidget(slug, company, meta, floating, opts = {}) {
     const host = document.createElement('span');
-    host.setAttribute(HOST_ATTR, slug);
+    host.setAttribute(opts.attr || HOST_ATTR, slug);
     if (floating) {
       host.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;';
     } else {
-      host.style.cssText = 'display:inline-flex;align-items:center;vertical-align:middle;margin-left:10px;';
+      host.style.cssText = `display:inline-flex;align-items:center;vertical-align:middle;margin-left:${opts.compact ? 8 : 10}px;flex:none;`;
     }
     const root = host.attachShadow({ mode: 'open' });
     const t = tier(company);
-    root.innerHTML = `<style>${STYLES}</style>
+    const label = opts.compact ? compactLabel(company) : pillLabel(company);
+    root.innerHTML = `<style>${STYLES}${opts.compact ? '.pill{padding:2px 8px;font-size:11px;gap:5px}' : ''}</style>
       <span class="wrap ${t} ${floating ? 'floating' : ''}">
-        <button class="pill" type="button" aria-expanded="false" aria-haspopup="dialog">
-          <span class="dot"></span><span>${esc(pillLabel(company))}</span>
+        <button class="pill" type="button" aria-expanded="false" aria-haspopup="dialog" title="${esc(pillLabel(company))}">
+          <span class="dot"></span><span>${esc(label)}</span>
         </button>
       </span>`;
-
-    // The popover lives in its own host on <body> so no page stacking context
-    // (e.g. the content card below the header) can cover it.
-    const popHost = document.createElement('span');
-    popHost.setAttribute('data-perm-overlay-popover', '');
-    popHost.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647;';
-    const popRoot = popHost.attachShadow({ mode: 'open' });
-    popRoot.innerHTML = `<style>${STYLES}</style>
-      <div class="wrap ${t}"><div class="card" role="dialog" aria-label="PERM details" hidden>${cardHtml(company, meta, slug)}</div></div>`;
-    document.body.appendChild(popHost);
-
     const pill = root.querySelector('.pill');
-    const card = popRoot.querySelector('.card');
+
+    // The popover lives in its own host on <body> so no page stacking context can cover it.
+    // Created lazily on first open, and its document listeners exist only while open.
+    let popHost = null, card = null;
+    const ensurePop = () => {
+      if (popHost) return;
+      popHost = document.createElement('span');
+      popHost.setAttribute('data-perm-overlay-popover', '');
+      popHost.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;z-index:2147483647;';
+      const popRoot = popHost.attachShadow({ mode: 'open' });
+      popRoot.innerHTML = `<style>${STYLES}</style>
+        <div class="wrap ${t}"><div class="card" role="dialog" aria-label="PERM details" hidden>${cardHtml(company, meta, slug)}</div></div>`;
+      popHost.addEventListener('click', (e) => e.stopPropagation());
+      document.body.appendChild(popHost);
+      card = popRoot.querySelector('.card');
+    };
     const place = () => {
-      if (card.hidden) return;
+      if (!card || card.hidden) return;
       const r = pill.getBoundingClientRect();
       const cw = card.offsetWidth, ch = card.offsetHeight;
       const vw = window.innerWidth, vh = window.innerHeight;
@@ -281,29 +291,36 @@
       card.style.left = left + 'px';
       card.style.top = top + 'px';
     };
-    const setOpen = (open) => {
+    const onDocClick = (e) => { const p = e.composedPath(); if (!p.includes(host) && !p.includes(popHost)) setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') { setOpen(false); pill.focus(); } };
+    const listen = (on) => {
+      const f = on ? 'addEventListener' : 'removeEventListener';
+      document[f]('click', onDocClick, true);
+      document[f]('keydown', onKey, true);
+      window[f]('scroll', place, true);
+      window[f]('resize', place);
+    };
+    const isOpen = () => !!card && !card.hidden;
+    function setOpen(open) {
+      if (open === isOpen()) return;
+      if (open) {
+        // Only one popover open at a time (matters on leaderboards with many pills).
+        document.querySelectorAll('[data-perm-overlay-slug],[data-perm-overlay-lb]').forEach((el) => {
+          if (el !== host && el._permClose) el._permClose();
+        });
+        ensurePop();
+      }
       card.hidden = !open;
       pill.setAttribute('aria-expanded', String(open));
+      listen(open);
       place();
-    };
+    }
 
-    pill.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setOpen(card.hidden); });
-    // Block clicks inside the widget from bubbling into levels.fyi handlers (e.g. heading links).
-    host.addEventListener('click', (e) => e.stopPropagation());
-    popHost.addEventListener('click', (e) => e.stopPropagation());
-    const onDocClick = (e) => { const p = e.composedPath(); if (!p.includes(host) && !p.includes(popHost)) setOpen(false); };
-    window.addEventListener('scroll', place, true);
-    window.addEventListener('resize', place);
-    const onKey = (e) => { if (e.key === 'Escape' && !card.hidden) { setOpen(false); pill.focus(); } };
-    document.addEventListener('click', onDocClick, true);
-    document.addEventListener('keydown', onKey, true);
-    host._permCleanup = () => {
-      document.removeEventListener('click', onDocClick, true);
-      document.removeEventListener('keydown', onKey, true);
-      window.removeEventListener('scroll', place, true);
-      window.removeEventListener('resize', place);
-      popHost.remove();
-    };
+    pill.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); setOpen(!isOpen()); });
+    // Block clicks inside the widget from reaching levels.fyi handlers / the enclosing company link.
+    host.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
+    host._permClose = () => setOpen(false);
+    host._permCleanup = () => { if (isOpen()) listen(false); if (popHost) popHost.remove(); };
     return host;
   }
 
@@ -341,6 +358,43 @@
     else document.body.appendChild(widget);
   }
 
+  // ---------- leaderboard / list pages ----------
+  // Company rows link to /company/<slug>/salaries/. We read only that href slug — never row contents.
+  const LB_ATTR = 'data-perm-overlay-lb';
+  const LINK_RE = /^\/company\/([^\/?#]+)/;
+  const lookupCache = new Map(); // slug -> Promise<lookup result>
+  const isListPage = (path) => /^\/leaderboard(\/|$)/.test(path);
+  const cachedLookup = (slug) => {
+    if (!lookupCache.has(slug)) lookupCache.set(slug, send({ type: 'lookup', slug }));
+    return lookupCache.get(slug);
+  };
+
+  function scanList() {
+    const token = renderToken;
+    document.querySelectorAll('a[href^="/company/"]').forEach((a) => {
+      const name = a.querySelector('strong');
+      if (!name) return; // only the company-name links, not other /company/ links
+      const m = LINK_RE.exec(a.getAttribute('href'));
+      if (!m) return;
+      const slug = decodeURIComponent(m[1]).toLowerCase();
+      const prev = a.querySelector(`[${LB_ATTR}]`);
+      if (a.getAttribute('data-perm-overlay-done') === slug && prev) return;
+      if (prev && prev.getAttribute(LB_ATTR) !== slug) { prev._permCleanup && prev._permCleanup(); prev.remove(); }
+      if (a.getAttribute('data-perm-overlay-done') === slug) return; // lookup in flight
+      a.setAttribute('data-perm-overlay-done', slug);
+      cachedLookup(slug).then((data) => {
+        if (token !== renderToken || !data || !data.enabled || !a.isConnected) return;
+        if (a.getAttribute('data-perm-overlay-done') !== slug || a.querySelector(`[${LB_ATTR}]`)) return;
+        name.after(buildWidget(slug, data.company, data.meta, false, { compact: true, attr: LB_ATTR }));
+      });
+    });
+  }
+
+  function teardownList() {
+    document.querySelectorAll(`[${LB_ATTR}]`).forEach((el) => { el._permCleanup && el._permCleanup(); el.remove(); });
+    document.querySelectorAll('[data-perm-overlay-done]').forEach((a) => a.removeAttribute('data-perm-overlay-done'));
+  }
+
   // Re-attach if React re-rendered the heading and dropped our node.
   function ensureAttached() {
     if (!currentSlug) return;
@@ -356,9 +410,12 @@
       lastPath = path;
       const slug = slugFromPath(path);
       if (slug !== currentSlug) render(slug);
+      teardownList();
+      if (isListPage(path)) scanList();
       return;
     }
     ensureAttached();
+    if (isListPage(path)) scanList();
   }
   const scheduleCheck = () => {
     if (checkScheduled) return;
@@ -374,7 +431,10 @@
     if (area === 'local' && (changes.enabled || changes.aliases)) {
       const slug = slugFromPath(location.pathname);
       currentSlug = null;
+      lookupCache.clear();
+      teardownList();
       render(slug);
+      if (isListPage(location.pathname)) scanList();
     }
   });
 
