@@ -91,3 +91,12 @@ python scripts/build_perm_data.py ~/Downloads/PERM_Disclosure_Data_FY2026_Q4.xls
 - `#/c/<slug>` is a detail page for one company. It shows the filing trend, decisions, roles, entities, and a link to the company's Levels.fyi page.
 
 `build_perm_data.py` writes `docs/data/perm_summary.json` automatically. Preview locally with `python3 -m http.server -d docs`.
+
+## Software-engineer focus
+
+By default, the builder (`--role swe`) counts only software-engineering occupations (SOC codes):
+
+- 2018 codes: 15-1251 programmers, 15-1252 software developers, 15-1253 QA/testers, 15-1254 web developers.
+- Older files use the 2010 equivalents, 15-1131 to 15-1134.
+
+All statuses, counts and charts are based on these software filings. Each company also carries `swe_share_latest`: the share of its latest-FY PERM cases that are software roles. Pass `--role all` to count every occupation.

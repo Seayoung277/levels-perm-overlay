@@ -181,7 +181,7 @@
     if (!company) return 'PERM: no data';
     const a = company.activity || {};
     const st = STATUS[a.status] || STATUS.low;
-    return a.status === 'low' ? `PERM: ${st.short}` : `PERM: ${st.short} · ${fmt(a.recent_12m)}/yr`;
+    return a.status === 'low' ? `SWE PERM: ${st.short}` : `SWE PERM: ${st.short} · ${fmt(a.recent_12m)}/yr`;
   }
 
   function cardHtml(company, meta, slug) {
@@ -208,8 +208,8 @@
       paused: 'Filing far below its 3-year norm — likely a PERM pause or very limited sponsorship.',
       low: 'Too few filings to judge how PERM-friendly this employer is.',
     }[a.status] || '';
-    return `<h3>${esc(company.display_name)} — PERM</h3>
-      <div class="sub">Filing activity by filing date · ${esc(am.window || '')}</div>
+    return `<h3>${esc(company.display_name)} — Software engineer PERM</h3>
+      <div class="sub">Software-engineer filings by filing date · ${esc(am.window || '')}</div>
       <div class="${st.tier}"><span class="dot" style="display:inline-block;margin-right:6px"></span><span class="rate" style="font-size:18px">${esc(st.label)}</span></div>
       <div class="sub" style="margin-top:4px">${esc(why)}</div>
       <div class="grid">
@@ -224,7 +224,7 @@
       <div class="sec">Quarterly filings (share of all PERM filings)</div>
       ${activitySvg(a, am)}
       <div class="sub" style="font-size:10.5px">Filings after ${esc(am.filed_cutoff || 'the cutoff')} are mostly still pending at DOL and not yet published.${per1k !== null ? ' *Uses levels.fyi global headcount; rough context only.' : ''}</div>
-      <div class="sec">${esc(company.latest_fy)} decisions</div>
+      <div class="sec">${esc(company.latest_fy)} software-engineer decisions</div>
       <div><span class="rate">${pct(company.approval_rate)}</span> <span class="sub">approval rate</span></div>
       <div class="grid">
         <span>Certified</span><span>${fmt(s.certified)}</span>

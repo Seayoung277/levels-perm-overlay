@@ -39,13 +39,13 @@
       else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
       else el.setAttribute(k, v === true ? '' : v);
     }
-    for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+    for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
     return el;
   }
   function svg(tag, attrs, ...kids) {
     const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
     for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
-    for (const kid of kids.flat()) if (kid != null) el.append(kid.nodeType ? kid : String(kid));
+    for (const kid of kids.flat(Infinity)) if (kid != null) el.append(kid.nodeType ? kid : String(kid));
     return el;
   }
   const st = (c) => STATUS[(c.activity || {}).status] || STATUS.low;
@@ -70,7 +70,7 @@
   }
 
   function renderRanking() {
-    document.title = 'PERM Friendliness Ranking';
+    document.title = 'Software Engineer PERM Friendliness Ranking';
     const q = ui.q.trim().toLowerCase();
     const filtered = ROWS.filter((c) => ui.show.has(c.activity.status || 'low') &&
       (!q || c.display_name.toLowerCase().includes(q) || c.slug.includes(q) ||
@@ -119,8 +119,8 @@
       h('button', { disabled: ui.page >= pages - 1, onclick: () => { ui.page++; renderRanking(); scrollTo(0, 0); } }, 'Next →'));
 
     app.replaceChildren(
-      h('h1', {}, 'PERM friendliness ranking'),
-      h('p', { class: 'muted' }, `${fmt(ROWS.length)} employers, ranked from most to least PERM-friendly based on filing activity `,
+      h('h1', {}, DATA._meta.role === 'swe' ? 'Software engineer PERM friendliness ranking' : 'PERM friendliness ranking'),
+      h('p', { class: 'muted' }, `${fmt(ROWS.length)} employers, ranked from most to least PERM-friendly ${DATA._meta.role === 'swe' ? 'for software engineers (programmer, software developer, QA/test and web developer occupations) ' : ''}based on filing activity `,
         `(${am.window || ''}), not approval rate — a company can keep a high approval rate simply by filing less.`),
       legend,
       h('div', { class: 'controls' }, search, h('span', { class: 'count' }, `${fmt(filtered.length)} shown`)),
@@ -135,6 +135,7 @@
     return h('details', { class: 'method card', style: 'margin-top:16px' },
       h('summary', {}, 'How is PERM friendliness calculated?'),
       h('ul', {},
+        h('li', {}, 'Only software-engineering occupations are counted (SOC 15-1251/1252/1253/1254 and their 2010 equivalents 15-1131–1134). Data scientists, IT managers, analysts, etc. are excluded.'),
         h('li', {}, 'Filings are grouped by filing date (RECEIVED_DATE), not decision date.'),
         h('li', {}, 'DOL only publishes decided cases, so recent quarters are under-counted for everyone. Each company is measured as its share of all PERM filings in a quarter, which cancels that effect.'),
         h('li', {}, 'Trend = share over the last 4 complete filing quarters ÷ share over the 3 years before.'),
@@ -149,7 +150,7 @@
     const share = q.map((v, i) => (tot[i] ? v / tot[i] : 0));
     const W = 520, H = 160, pad = 18, n = q.length, max = Math.max(...share, 1e-9);
     const slot = W / n, bw = Math.min(22, slot * 0.6);
-    return svg('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': 'Quarterly filings share' },
+    return svg('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', 'font-size': 10, fill: 'currentColor', role: 'img', 'aria-label': 'Quarterly filings share' },
       q.map((v, i) => {
         const hh = Math.max(1, (share[i] / max) * (H - pad * 2)), x = i * slot + (slot - bw) / 2, y = H - pad - hh;
         return [
@@ -164,7 +165,7 @@
     if (!trend || !trend.length) return h('p', { class: 'muted' }, 'No data.');
     const W = 520, H = 150, pad = 18, n = trend.length, max = Math.max(1, ...trend.map((t) => t.certified || 0));
     const slot = W / n, bw = Math.min(36, slot * 0.6);
-    return svg('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', role: 'img', 'aria-label': 'Certified by decision year' },
+    return svg('svg', { viewBox: `0 0 ${W} ${H}`, width: '100%', 'font-size': 10, fill: 'currentColor', role: 'img', 'aria-label': 'Certified by decision year' },
       trend.map((t, i) => {
         const hh = Math.max(1, ((t.certified || 0) / max) * (H - pad * 2)), x = i * slot + (slot - bw) / 2, y = H - pad - hh;
         return [
@@ -197,14 +198,15 @@
         h('p', { class: 'muted' }, why, ` Ranked #${fmt(rank)} of ${fmt(ROWS.length)} (default ranking).`),
         h('a', { class: 'cta', href: levels, target: '_blank', rel: 'noopener' }, `View ${c.display_name} on Levels.fyi ↗`),
         h('div', { class: 'grid2' },
-          h('section', { class: 'card' }, h('h2', {}, `Filing activity · ${am.window || ''}`),
+          h('section', { class: 'card' }, h('h2', {}, `Software-engineer filings · ${am.window || ''}`),
             h('div', { class: 'kv' },
               h('span', {}, 'Filed, last 4 complete quarters'), h('span', {}, fmt(a.recent_12m)),
               h('span', {}, '3-yr norm, per year'), h('span', {}, fmt(a.baseline_per_yr)),
               h('span', {}, 'Trend vs norm (market-adjusted)'), h('span', {}, trendPct(a.momentum)),
               h('span', {}, 'Occupations filed, last 4 qtrs'), h('span', {}, a.roles_baseline ? `${fmt(a.roles_recent)} (norm ~${a.roles_baseline})` : fmt(a.roles_recent)),
-              h('span', {}, 'Latest filing seen'), h('span', {}, month(a.last_filed)))),
-          h('section', { class: 'card' }, h('h2', {}, `${c.latest_fy || 'Latest'} decisions`),
+              h('span', {}, 'Latest filing seen'), h('span', {}, month(a.last_filed)),
+              h('span', {}, `Software share of all its PERM cases (${c.latest_fy || 'latest FY'})`), h('span', {}, c.swe_share_latest == null ? '—' : `${pct(c.swe_share_latest)} of ${fmt(c.all_roles_latest)}`))),
+          h('section', { class: 'card' }, h('h2', {}, `${c.latest_fy || 'Latest'} software-engineer decisions`),
             h('div', { class: 'kv' },
               h('span', {}, 'Approval rate'), h('span', {}, pct(c.approval_rate)),
               h('span', {}, 'Certified'), h('span', {}, fmt(s.certified)),

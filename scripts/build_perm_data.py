@@ -106,6 +106,12 @@ US_STATES = {
 }
 
 
+# Software-engineering occupations (2018 SOC codes plus the 2010 codes used in older files):
+# programmers, software developers, QA/testers, web developers.
+SWE_SOCS = {"15-1251", "15-1252", "15-1253", "15-1254",
+            "15-1131", "15-1132", "15-1133", "15-1134"}
+
+
 def normalize_employer(name: str) -> str:
     s = str(name or "").lower()
     s = s.replace("&", " and ")
@@ -357,6 +363,8 @@ def main() -> None:
     ap.add_argument("--prior", type=Path, action="append", default=[], help="Prior-year file(s) for trend")
     ap.add_argument("--prior-fy", action="append", default=[], help="FY labels for --prior files, in order")
     ap.add_argument("--data-as-of", help='e.g. "FY2026 Q4 (through Sep 30, 2026)"')
+    ap.add_argument("--role", choices=["swe", "all"], default="swe",
+                    help="swe = only software-engineering SOC codes (default); all = every occupation")
     ap.add_argument("--top", type=int, default=5000, help="Keep top N employers by filings (default 5000)")
     ap.add_argument("-o", "--output", type=Path,
                     default=Path(__file__).resolve().parent.parent / "extension" / "data" / "perm_summary.json")
@@ -368,17 +376,28 @@ def main() -> None:
         fy = args.prior_fy[i] if i < len(args.prior_fy) else infer_fy(p)
         frames[fy] = read_file(p)
 
+    # Share of each employer's latest-FY PERM cases that are software roles (context for banks etc.).
+    lf = frames[latest_fy]
+    tot_all = lf.groupby("slug").size()
+    swe_all = lf[lf["soc"].isin(SWE_SOCS)].groupby("slug").size()
+    if args.role == "swe":
+        frames = {fy: df[df["soc"].isin(SWE_SOCS)].copy() for fy, df in frames.items()}
+
     activity, act_meta = compute_activity(frames)
     extra = {s for s, a in activity.items() if a["baseline_per_yr"] >= 50}
     companies = aggregate(frames, latest_fy, args.top, extra)
     for slug, c in companies.items():
         c["activity"] = activity.get(slug, {"status": "low", "momentum": None, "recent_12m": 0,
                                             "baseline_per_yr": 0, "last_filed": None, "quarterly": []})
+        c["all_roles_latest"] = int(tot_all.get(slug, 0))
+        c["swe_share_latest"] = round(int(swe_all.get(slug, 0)) / int(tot_all[slug]), 3) if tot_all.get(slug) else None
     out = {
         "_meta": {
             "source": "DOL OFLC PERM Disclosure Data",
             "data_as_of": args.data_as_of or latest_fy,
             "companies_count": len(companies),
+            "role": args.role,
+            "swe_socs": sorted(SWE_SOCS) if args.role == "swe" else None,
             "activity": act_meta,
         },
         "companies": companies,
