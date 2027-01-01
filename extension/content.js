@@ -36,12 +36,54 @@
     });
   }
 
+  // Pill color reflects *filing activity*, not approval rate: a company can keep a
+  // high approval rate precisely by filing fewer cases.
+  const STATUS = {
+    active: { tier: 'good', label: 'PERM friendly', short: 'Friendly' },
+    selective: { tier: 'warn', label: 'Selective filing', short: 'Selective' },
+    slowing: { tier: 'warn', label: 'Filing cooling — at risk', short: 'Cooling' },
+    paused: { tier: 'bad', label: 'PERM paused / weak', short: 'Paused' },
+    low: { tier: 'none', label: 'Not enough data', short: 'Low volume' },
+  };
   function tier(company) {
-    if (!company || typeof company.approval_rate !== 'number') return 'none';
-    const r = company.approval_rate;
-    if (r >= 0.9) return 'good';
-    if (r >= 0.75) return 'warn';
-    return 'bad';
+    const st = company && company.activity && company.activity.status;
+    return (STATUS[st] || STATUS.low).tier;
+  }
+
+  // levels.fyi company info grid: <h6>1,576,000</h6><span># of Employees</span>.
+  // Only this headcount figure is read — never any compensation data.
+  function readHeadcount() {
+    for (const cap of document.querySelectorAll('span')) {
+      if (cap.textContent.trim().toLowerCase() !== '# of employees') continue;
+      const val = cap.previousElementSibling && cap.previousElementSibling.textContent;
+      const n = parseInt(String(val || '').replace(/[^0-9]/g, ''), 10);
+      if (n > 0) return n;
+    }
+    return null;
+  }
+
+  function monthLabel(ym) {
+    if (!ym) return 'n/a';
+    const [y, m] = ym.split('-').map(Number);
+    return new Date(y, m - 1, 1).toLocaleString('en-US', { month: 'short', year: 'numeric' });
+  }
+
+  // Quarterly filings as a share of all employers' filings that quarter, so the DOL
+  // backlog (which hits everyone equally) doesn't look like a company slowdown.
+  function activitySvg(a, am) {
+    const q = (a && a.quarterly) || [], qs = (am && am.quarters) || [], tot = (am && am.quarter_totals) || [];
+    if (!q.length || q.length !== qs.length) return '<div class="sub">No filing-date data.</div>';
+    const share = q.map((v, i) => (tot[i] ? v / tot[i] : 0));
+    const W = 290, H = 70, pad = 12, n = q.length, max = Math.max(...share, 1e-9);
+    const slot = W / n, bw = Math.min(14, slot * 0.6);
+    const bars = q.map((v, i) => {
+      const h = Math.max(1, (share[i] / max) * (H - pad * 2));
+      const x = i * slot + (slot - bw) / 2, y = H - pad - h;
+      const fill = i >= n - 4 ? '#3b82f6' : 'var(--bar)';
+      const lab = i % 4 === 0 || i === n - 1 ? `<text x="${x + bw / 2}" y="${H - 1}" text-anchor="middle">${esc(qs[i].replace('20', "'"))}</text>` : '';
+      return `<rect x="${x}" y="${y}" width="${bw}" height="${h}" rx="2" fill="${fill}"><title>${esc(qs[i])}: ${fmt(v)} filed (${(share[i] * 100).toFixed(2)}% of all PERM filings)</title></rect>${lab}`;
+    }).join('');
+    return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Quarterly filings share">${bars}</svg>`;
   }
 
   const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -137,9 +179,9 @@
 
   function pillLabel(company) {
     if (!company) return 'PERM: no data';
-    const s = company.stats || {};
-    const total = (s.certified || 0) + (s.certified_expired || 0);
-    return `PERM: ${pct(company.approval_rate)} (${fmt(total)} ${shortFy(company.latest_fy)})`;
+    const a = company.activity || {};
+    const st = STATUS[a.status] || STATUS.low;
+    return a.status === 'low' ? `PERM: ${st.short}` : `PERM: ${st.short} · ${fmt(a.recent_12m)}/yr`;
   }
 
   function cardHtml(company, meta, slug) {
@@ -153,8 +195,36 @@
     const s = company.stats || {};
     const states = (company.top_states || []).map((x) => `<span class="chip">${esc(x)}</span>`).join('');
     const ents = (company.legal_entities || []).slice(0, 8).map((e) => `<li>${esc(e)}</li>`).join('');
+    const a = company.activity || {}, am = meta.activity || {};
+    const st = STATUS[a.status] || STATUS.low;
+    const mom = typeof a.momentum === 'number'
+      ? `${a.momentum >= 1 ? '+' : ''}${Math.round((a.momentum - 1) * 100)}% vs 3-yr baseline (market-adjusted)` : '';
+    const hc = readHeadcount();
+    const per1k = hc && a.recent_12m ? (a.recent_12m / hc) * 1000 : null;
+    const why = {
+      active: 'Filing at or near its usual pace, across its usual range of roles, relative to the overall PERM market.',
+      selective: `Still filing, but for far fewer occupations than usual (${a.roles_recent} vs ~${a.roles_baseline}/yr) — PERM may only be offered for certain roles.`,
+      slowing: a.recent_drop ? 'Filings dropped sharply in the last two quarters — a pause could follow.' : 'Filing noticeably less than its 3-year norm relative to the market — a pause could follow.',
+      paused: 'Filing far below its 3-year norm — likely a PERM pause or very limited sponsorship.',
+      low: 'Too few filings to judge how PERM-friendly this employer is.',
+    }[a.status] || '';
     return `<h3>${esc(company.display_name)} — PERM</h3>
-      <div class="sub">${esc(company.latest_fy)} labor certifications</div>
+      <div class="sub">Filing activity by filing date · ${esc(am.window || '')}</div>
+      <div class="${st.tier}"><span class="dot" style="display:inline-block;margin-right:6px"></span><span class="rate" style="font-size:18px">${esc(st.label)}</span></div>
+      <div class="sub" style="margin-top:4px">${esc(why)}</div>
+      <div class="grid">
+        <span>Filed, last 4 qtrs</span><span>${fmt(a.recent_12m)}</span>
+        <span>3-yr baseline, per yr</span><span>${fmt(a.baseline_per_yr)}</span>
+        ${mom ? `<span>Trend</span><span>${esc(mom)}</span>` : ''}
+        ${a.roles_baseline ? `<span>Occupations, last 4 qtrs</span><span>${fmt(a.roles_recent)} (norm ~${esc(a.roles_baseline)})</span>` : ''}
+        <span>Latest filing seen</span><span>${esc(monthLabel(a.last_filed))}</span>
+        ${per1k !== null ? `<span>Per 1k employees*</span><span>${per1k.toFixed(1)}</span>` : ''}
+      </div>
+      ${(a.top_roles || []).length ? `<div class="sec">Top roles filed, last 4 qtrs</div><ul>${a.top_roles.map(([t, f]) => `<li>${esc(t)} — ${Math.round(f * 100)}%</li>`).join('')}</ul>` : ''}
+      <div class="sec">Quarterly filings (share of all PERM filings)</div>
+      ${activitySvg(a, am)}
+      <div class="sub" style="font-size:10.5px">Filings after ${esc(am.filed_cutoff || 'the cutoff')} are mostly still pending at DOL and not yet published.${per1k !== null ? ' *Uses levels.fyi global headcount; rough context only.' : ''}</div>
+      <div class="sec">${esc(company.latest_fy)} decisions</div>
       <div><span class="rate">${pct(company.approval_rate)}</span> <span class="sub">approval rate</span></div>
       <div class="grid">
         <span>Certified</span><span>${fmt(s.certified)}</span>
@@ -162,7 +232,7 @@
         <span>Denied</span><span>${fmt(s.denied)}</span>
         <span>Withdrawn</span><span>${fmt(s.withdrawn)}</span>
       </div>
-      <div class="sec">Certified trend</div>
+      <div class="sec">Certified by decision year</div>
       ${trendSvg(company.trend)}
       ${ents ? `<div class="sec">Legal entities matched</div><ul>${ents}</ul>` : ''}
       ${states ? `<div class="sec">Top worksite states</div><div class="chips">${states}</div>` : ''}

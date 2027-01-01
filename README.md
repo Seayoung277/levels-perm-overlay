@@ -17,7 +17,23 @@ scripts/
   build_perm_data.py     Converts a DOL PERM .xlsx/.csv file into perm_summary.json
 ```
 
-> The bundled `perm_summary.json` holds **sample numbers for demo purposes**. To show real figures, rebuild it from the official DOL files (see below).
+> The bundled `perm_summary.json` is built from the real DOL OFLC PERM disclosure files for FY2018–FY2026 (top 5,000 employers).
+
+## What the pill shows: filing activity, not approval rate
+
+A high approval rate can be misleading: a company can keep it high simply by filing fewer, safer cases. The pill therefore answers *"is this company still actively filing PERM?"*:
+
+- Filings are bucketed by **filing date** (`RECEIVED_DATE`), not decision date.
+- DOL only publishes decided cases, so recent filing quarters are under-counted for *everyone*. To cancel that, each company's filings are measured as a **share of all employers' filings** in the same quarter.
+- **Momentum** = share over the last 4 complete filing quarters ÷ share over the 3 years before. A quarter is "complete" once DOL has published ≥50% of a typical quarter's volume.
+- PERM-friendliness levels:
+  - 🟢 **PERM friendly** — momentum ≥ 0.6 across its usual range of roles.
+  - 🟡 **Selective filing** — volume holds up, but distinct occupations (SOC codes) filed in the last 4 quarters are < 50% of its yearly norm (PERM possibly limited to certain roles).
+  - 🟡 **Filing cooling — at risk** — momentum 0.25–0.6, or a > 75% drop in the last 2 quarters.
+  - 🔴 **PERM paused / weak** — momentum < 0.25.
+  - ⚪ **Not enough data** — < 10 filings/yr.
+- The popover also shows latest filing month, a 16-quarter market-share chart, approval rate for the latest decision year, and a rough *filings per 1k employees* using the `# of Employees` figure shown on the levels.fyi page (global headcount — context only; no compensation data is ever read).
+- Inherent lag: the newest complete filing quarter is usually ~9–12 months old.
 
 ## Load unpacked in Chrome
 
@@ -27,8 +43,8 @@ scripts/
 
 ## Verification steps
 
-1. **Badge placement:** on `/companies/amazon`, a pill like `● PERM: 94% (4,940 FY26)` appears inline, right of the `<h1>` company name. The dot is green at ≥90%, amber at 75–89%, red below 75%, and gray when there's no data.
-2. **Popover:** click the pill to open a card with the approval rate, the four status counts, an FY24–FY26 bar chart, legal entities, top states, and a source footer. Click outside it or press `Esc` to close it.
+1. **Badge placement:** on `/companies/amazon`, a pill like `● PERM: Friendly · 1,318/yr` appears inline, right of the company name. Green = friendly, yellow = selective or cooling, red = paused, gray = not enough data.
+2. **Popover:** click the pill to open a card with the activity status and reason, filing counts vs 3-yr baseline, a quarterly share chart, the approval rate and status counts, a by-decision-year chart, legal entities, top states, and a source footer. Click outside it or press `Esc` to close it.
 3. **SPA navigation:** move from Amazon to Google (or to `/companies/amazon/salaries/...`) using in-site links. The badge updates without a reload, and DevTools shows exactly one `[data-perm-overlay-slug]` element.
 4. **Non-company routes:** on `/` or `/leaderboard`, no badge appears.
 5. **Unknown company:** on something like `/companies/some-startup`, a gray `PERM: no data` pill appears.
@@ -45,9 +61,11 @@ Download the PERM disclosure files from the DOL OFLC Performance Data page, e.g.
 python3 -m venv .venv && source .venv/bin/activate
 pip install pandas openpyxl
 
+# Latest file first; pass every older year as --prior (≥4 years recommended for the 3-yr baseline).
 python scripts/build_perm_data.py ~/Downloads/PERM_Disclosure_Data_FY2026_Q4.xlsx \
-  --prior ~/Downloads/PERM_Disclosure_Data_FY2025.xlsx \
-  --prior ~/Downloads/PERM_Disclosure_Data_FY2024.xlsx \
+  --prior ~/Downloads/PERM_Disclosure_Data_FY2025_Q4.xlsx \
+  --prior ~/Downloads/PERM_Disclosure_Data_FY2024_Q4.xlsx \
+  --prior ~/Downloads/PERM_Disclosure_Data_FY2023_Q4.xlsx \
   --data-as-of "FY2026 Q4 (through Sep 30, 2026)" \
   --top 5000
 ```

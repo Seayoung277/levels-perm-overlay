@@ -76,6 +76,10 @@ COL_CANDIDATES = {
     "employer": ["EMPLOYER_NAME", "EMP_BUSINESS_NAME", "EMPLOYER_BUSINESS_NAME"],
     "status": ["CASE_STATUS"],
     "state": ["WORKSITE_STATE", "PRIMARY_WORKSITE_STATE", "JOB_INFO_WORK_STATE", "WORKSITE_STATE_1"],
+    "case": ["CASE_NUMBER", "CASE_NO"],
+    "received": ["RECEIVED_DATE", "CASE_RECEIVED_DATE"],
+    "soc": ["PWD_SOC_CODE", "PW_SOC_CODE"],
+    "soc_title": ["PWD_SOC_TITLE", "PW_SOC_TITLE"],
 }
 
 STATUS_MAP = {
@@ -187,6 +191,8 @@ def read_file(path: Path) -> pd.DataFrame:
         wanted = {c for c in head.columns if c.upper().strip() in {x for v in COL_CANDIDATES.values() for x in v}}
         df = pd.read_excel(path, dtype=str, engine="openpyxl", usecols=lambda c: c in wanted)
     emp, st, ws = pick_col(df, "employer"), pick_col(df, "status"), pick_col(df, "state", required=False)
+    cn, rd = pick_col(df, "case", required=False), pick_col(df, "received", required=False)
+    sc, stt = pick_col(df, "soc", required=False), pick_col(df, "soc_title", required=False)
     out = pd.DataFrame({
         "employer_raw": df[emp].fillna("").str.strip(),
         # DOL writes "Certified - Expired"; collapse spacing around hyphens/whitespace first.
@@ -194,6 +200,12 @@ def read_file(path: Path) -> pd.DataFrame:
                   .str.replace(r"\s*-\s*", "-", regex=True).str.replace(r"\s+", " ", regex=True)
                   .map(STATUS_MAP),
         "state": df[ws].map(normalize_state) if ws else None,
+        "case": df[cn].fillna("").str.strip() if cn else "",
+        "received": pd.to_datetime(df[rd], errors="coerce") if rd else pd.NaT,
+        # Normalize "15-1252.00" / "15-1252" / "151252" to "15-1252".
+        "soc": df[sc].fillna("").str.replace(r"[^0-9]", "", regex=True).str[:6]
+               .map(lambda x: f"{x[:2]}-{x[2:]}" if len(x) == 6 else "") if sc else "",
+        "soc_title": df[stt].fillna("").str.strip().str.title() if stt else "",
     })
     out = out[out["status"].notna() & (out["employer_raw"] != "")]
     out["norm"] = out["employer_raw"].map(normalize_employer)
@@ -201,14 +213,107 @@ def read_file(path: Path) -> pd.DataFrame:
     return out
 
 
-def aggregate(frames: dict[str, pd.DataFrame], latest_fy: str, top_n: int) -> dict:
+def compute_activity(frames: dict[str, pd.DataFrame]) -> tuple[dict, dict]:
+    """Filing-momentum signal based on when cases were *filed* (RECEIVED_DATE).
+
+    Disclosure files only contain decided cases, so recent filing months are
+    under-counted for every employer (pending cases are not published). Comparing
+    each employer's *share* of all filings in the latest 12 months vs the prior
+    12 months cancels that common backlog effect.
+    """
+    allc = pd.concat(frames.values(), ignore_index=True)
+    allc = allc[allc["received"].notna()]
+    has_case = allc["case"] != ""
+    allc = pd.concat([allc[has_case].drop_duplicates("case", keep="first"), allc[~has_case]])
+    allc["q"] = allc["received"].dt.to_period("Q")
+    q_tot_all = allc.groupby("q").size()
+    # A filing quarter is "complete enough" when DOL has decided >=50% of a typical
+    # quarter's volume; later quarters are dominated by still-pending cases.
+    typical = q_tot_all.sort_values().iloc[len(q_tot_all) // 2 :].median()
+    complete = [q for q, n in q_tot_all.items() if n >= 0.5 * typical]
+    last_q = max(complete)
+    recent_qs = [last_q - i for i in range(4)]
+    prior_qs = [last_q - i for i in range(4, 16)]  # 3-year baseline
+    recent = allc[allc["q"].isin(recent_qs)]
+    prior = allc[allc["q"].isin(prior_qs)]
+    r_tot, p_tot = max(len(recent), 1), max(len(prior), 1)
+    r_cnt, p_cnt = recent["slug"].value_counts(), prior["slug"].value_counts()
+    last_seen = allc.groupby("slug")["received"].max()
+    quarters = [last_q - i for i in range(15, -1, -1)]  # 16 quarters ending at last complete one
+    qs = allc[allc["q"].isin(quarters)]
+    q_cnt = qs.groupby(["slug", "q"]).size()
+    q_tot = qs.groupby("q").size()
+    cutoff = last_q.end_time
+
+    # Occupation breadth: distinct SOC codes filed per year, recent vs baseline average.
+    soc_r = recent[recent["soc"] != ""].groupby("slug")["soc"].nunique()
+    base = prior[prior["soc"] != ""].copy()
+    base["yr"] = base["q"].map(lambda q: (last_q - q).n // 4)  # 1..3 = years before recent
+    soc_b = base.groupby(["slug", "yr"])["soc"].nunique().groupby("slug").mean()
+    titles = recent[recent["soc_title"] != ""].groupby("slug")["soc_title"]
+
+    act: dict[str, dict] = {}
+    for slug in set(r_cnt.index) | set(p_cnt.index) | set(last_seen.index):
+        r, pr = int(r_cnt.get(slug, 0)), int(p_cnt.get(slug, 0))
+        if r + pr / 3 < 10:
+            status, mom = "low", None
+        else:
+            mom = (r / r_tot) / (pr / p_tot) if pr else None
+            if mom is None:
+                status = "active"
+            elif mom >= 0.6:
+                status = "active"
+            elif mom >= 0.25:
+                status = "slowing"
+            else:
+                status = "paused"
+        # Sudden-stop check: share over the last 2 complete quarters vs the 6 before.
+        qv = [int(q_cnt.get((slug, q), 0)) / max(int(q_tot.get(q, 0)), 1) for q in quarters]
+        last2, ref6 = sum(qv[-2:]) / 2, sum(qv[-8:-2]) / 6  # last 2 qtrs vs the 6 before
+        recent_drop = status == "active" and ref6 > 0 and pr + r >= 20 and last2 / ref6 < 0.25
+        if recent_drop:
+            status = "slowing"
+        # Selective filing: volume holds up but only for a much narrower set of roles.
+        br, bb = int(soc_r.get(slug, 0)), float(soc_b.get(slug, 0))
+        selective = status == "active" and bb >= 5 and r >= 20 and br / bb < 0.5
+        if selective:
+            status = "selective"
+        top_roles = []
+        if slug in titles.groups:
+            vc = titles.get_group(slug).value_counts()
+            top_roles = [[t, round(n / vc.sum(), 2)] for t, n in vc.head(3).items()]
+        act[slug] = {
+            "recent_drop": bool(recent_drop),
+            "roles_recent": br, "roles_baseline": round(bb, 1), "top_roles": top_roles,
+            "status": status,
+            "momentum": round(mom, 2) if mom is not None else None,
+            "recent_12m": r, "baseline_per_yr": round(pr / 3),
+            "last_filed": last_seen[slug].strftime("%Y-%m") if slug in last_seen else None,
+            # Raw filings per filing-quarter; client divides by quarter_totals for backlog-neutral shares.
+            "quarterly": [int(q_cnt.get((slug, q), 0)) for q in quarters],
+        }
+    meta = {
+        "filed_cutoff": cutoff.strftime("%Y-%m-%d"),
+        "quarters": [str(q) for q in quarters],
+        "quarter_totals": [int(q_tot.get(q, 0)) for q in quarters],
+        "window": f"{recent_qs[-1]}–{recent_qs[0]} vs {prior_qs[-1]}–{prior_qs[0]}",
+    }
+    return act, meta
+
+
+def aggregate(frames: dict[str, pd.DataFrame], latest_fy: str, top_n: int, extra: set[str] = frozenset()) -> dict:
     latest = frames[latest_fy]
     counts = latest.groupby(["slug", "status"]).size().unstack(fill_value=0)
     for col in STATUS_MAP.values():
         if col not in counts:
             counts[col] = 0
     counts["total"] = counts[list(set(STATUS_MAP.values()))].sum(axis=1)
-    counts = counts.sort_values("total", ascending=False).head(top_n)
+    top = counts.sort_values("total", ascending=False).head(top_n)
+    # Also keep historically big filers that have since stopped (e.g. a PERM pause),
+    # so their page shows "paused" instead of "no data".
+    missing = [s for s in extra if s not in top.index]
+    counts = pd.concat([top, counts.reindex(missing).fillna(0)])
+    allf = pd.concat(frames.values(), ignore_index=True)
 
     fys = sorted(frames)
     trend_counts = {fy: frames[fy].groupby(["slug", "status"]).size() for fy in fys}
@@ -216,6 +321,8 @@ def aggregate(frames: dict[str, pd.DataFrame], latest_fy: str, top_n: int) -> di
     companies: dict[str, dict] = {}
     for slug, row in counts.iterrows():
         sub = latest[latest["slug"] == slug]
+        if sub.empty:
+            sub = allf[allf["slug"] == slug]
         ents = sub["employer_raw"].str.upper().value_counts().head(10).index.tolist()
         states = [s for s, _ in Counter(sub["state"].dropna()).most_common(4)]
         c, ce, d, w = (int(row[k]) for k in ("certified", "certified_expired", "denied", "withdrawn"))
@@ -261,12 +368,18 @@ def main() -> None:
         fy = args.prior_fy[i] if i < len(args.prior_fy) else infer_fy(p)
         frames[fy] = read_file(p)
 
-    companies = aggregate(frames, latest_fy, args.top)
+    activity, act_meta = compute_activity(frames)
+    extra = {s for s, a in activity.items() if a["baseline_per_yr"] >= 50}
+    companies = aggregate(frames, latest_fy, args.top, extra)
+    for slug, c in companies.items():
+        c["activity"] = activity.get(slug, {"status": "low", "momentum": None, "recent_12m": 0,
+                                            "baseline_per_yr": 0, "last_filed": None, "quarterly": []})
     out = {
         "_meta": {
             "source": "DOL OFLC PERM Disclosure Data",
             "data_as_of": args.data_as_of or latest_fy,
             "companies_count": len(companies),
+            "activity": act_meta,
         },
         "companies": companies,
     }
