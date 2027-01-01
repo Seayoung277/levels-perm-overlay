@@ -47,6 +47,12 @@
   const squash = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
   function findHeading(slug, company) {
+    // levels.fyi company header: [class*=companyInfoContainer] > ... > h5[class*=companyName]
+    // (CSS-module hash prefix like "EEJ_Ja_" may change, so match by substring).
+    const nameEl = document.querySelector(
+      '[class*="companyInfoContainer"] [class*="companyName"]:not([class*="companyNameContainer"])'
+    );
+    if (nameEl) return nameEl;
     const h1s = Array.from(document.querySelectorAll('h1'));
     if (!h1s.length) return null;
     const targets = [squash(slug), squash(company && company.display_name)].filter(Boolean);
@@ -219,7 +225,20 @@
 
     teardown(); // defensive: guarantee no duplicates
     const widget = buildWidget(slug, data.company, data.meta, !heading);
-    if (heading) heading.appendChild(widget);
+    if (heading) {
+      if (heading.tagName === 'H1') {
+        heading.appendChild(widget);
+      } else {
+        // Place to the right of the name inside its container.
+        const parent = heading.parentElement;
+        if (parent) {
+          parent.style.display = 'flex';
+          parent.style.alignItems = 'center';
+          parent.style.flexWrap = 'wrap';
+        }
+        heading.insertAdjacentElement('afterend', widget);
+      }
+    }
     else document.body.appendChild(widget);
   }
 
