@@ -384,7 +384,12 @@ def main() -> None:
         "companies": companies,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    args.output.write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False))
+    payload = json.dumps(out, separators=(",", ":"), ensure_ascii=False)
+    args.output.write_text(payload)
+    # Keep the GitHub Pages site (docs/) in sync with the extension data.
+    site = Path(__file__).resolve().parent.parent / "docs" / "data" / "perm_summary.json"
+    if site.parent.is_dir() and site.resolve() != args.output.resolve():
+        site.write_text(payload)
     size_kb = args.output.stat().st_size / 1024
     print(f"Wrote {len(companies)} companies to {args.output} ({size_kb:.0f} KB)")
 

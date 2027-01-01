@@ -82,3 +82,12 @@ python scripts/build_perm_data.py ~/Downloads/PERM_Disclosure_Data_FY2026_Q4.xls
 - There's no `eval`, no inline scripts, and no remote code or CDN assets. The icons and chart are inline SVG.
 - All text inserted into the Shadow DOM is HTML-escaped. The popup builds its DOM with `textContent`.
 - The `<h1>` match is heuristic: it compares letters and digits only against the slug or display name. If Levels.fyi changes its markup, the widget falls back to the floating pill.
+
+## Website (GitHub Pages)
+
+`docs/` is a static site published at https://seayoung277.github.io/levels-perm-overlay/
+
+- `#/` ranks every employer from most to least PERM-friendly. You can search it, filter by status, and sort by column.
+- `#/c/<slug>` is a detail page for one company. It shows the filing trend, decisions, roles, entities, and a link to the company's Levels.fyi page.
+
+`build_perm_data.py` writes `docs/data/perm_summary.json` automatically. Preview locally with `python3 -m http.server -d docs`.
